@@ -1,18 +1,12 @@
 import json
 import re
 from typing import Any
-from typing import Dict
-from typing import List
 
 import aiohttp
-import pydantic
+from pydantic import HttpUrl, TypeAdapter
 
 from .errors import HoyolabApiError
-from .models import FeedItem
-from .models import FeedItemCategory
-from .models import FeedItemMeta
-from .models import Game
-from .models import Language
+from .models import FeedItem, FeedItemCategory, FeedItemMeta, Game, Language
 
 HOYOLAB_API_BASE_URL = "https://bbs-api-os.hoyolab.com/community/post/wapi/"
 DEFAULT_CATEGORY_SIZE = 5
@@ -28,9 +22,9 @@ class HoyolabNews:
     async def _request(
         self,
         session: aiohttp.ClientSession,
-        params: Dict[str, Any],
-        url: pydantic.HttpUrl,
-    ) -> Dict[str, Any]:
+        params: dict[str, Any],
+        url: HttpUrl,
+    ) -> dict[str, Any]:
         """Send a GET request to the Hoyolab API endpoint."""
 
         headers = {"Origin": "https://www.hoyolab.com", "X-Rpc-Language": self._lang}
@@ -40,7 +34,7 @@ class HoyolabNews:
                 str(url), headers=headers, params=params
             ) as response:
                 response.raise_for_status()
-                response_json: Dict[str, Any] = await response.json()
+                response_json: dict[str, Any] = await response.json()
 
             if response_json["retcode"] != 0:
                 # the message might be in chinese
@@ -54,10 +48,10 @@ class HoyolabNews:
 
         return response_json
 
-    def _transform_post(self, post: Dict[str, Any]) -> Dict[str, Any]:
+    def _transform_post(self, post: dict[str, Any]) -> dict[str, Any]:
         """Transform (i.e. apply fixes) post of Hoyolab API response."""
 
-        # weird hoyolab bug/feature, where the content html is just a language code.
+        # weird hoyolab bug/feature, where the content HTML is just a language code.
         # this needs to be first to also apply the other fixes.
         if re.fullmatch(r"^[a-z]{2}-[a-z]{2}$", post["post"]["content"]):
             post["post"]["content"] = self._parse_structured_content(
@@ -94,11 +88,11 @@ class HoyolabNews:
             "hoyolab-upload-private", "upload-os-bbs"
         )
 
-        # youtube error 153
+        # YouTube error 153
         if "<iframe" in post["post"]["content"]:
             post["post"]["content"] = re.sub(
-                r'<iframe.+?src="https:\/\/www\.youtube\.com\/embed\/([a-zA-Z0-9-_]+).+?".*?><\/iframe>',
-                r'<p><strong>YouTube: <a href="https://youtu.be/\1">https://youtu.be/\1</a></strong></p>',
+                r'<iframe.+?src="https://www\.youtube\.com/embed/([a-zA-Z0-9-_]+).+?".*?></iframe>',
+                r'<p><a href="https://youtu.be/\1">https://youtu.be/\1</a></p>',
                 post["post"]["content"],
             )
 
@@ -112,14 +106,14 @@ class HoyolabNews:
         html_content = []
 
         try:
-            json_content: List[Dict[str, Any]] = json.loads(structured_content)
+            json_content: list[dict[str, Any]] = json.loads(structured_content)
         except json.JSONDecodeError as err:
             raise HoyolabApiError(
                 "Could not decode structured content to JSON!"
             ) from err
 
         for i, node in enumerate(json_content):
-            next = json_content[i + 1] if i + 1 < len(json_content) else None
+            next_node = json_content[i + 1] if i + 1 < len(json_content) else None
 
             if type(node["insert"]) is str:
                 text = node["insert"]
@@ -130,12 +124,12 @@ class HoyolabNews:
 
                 # merge attributes of next spacer node into current
                 if (
-                    next is not None
-                    and next["insert"] == "<br>"
-                    and "attributes" in next
+                    next_node is not None
+                    and next_node["insert"] == "<br>"
+                    and "attributes" in next_node
                 ):
                     node["attributes"] = node.get("attributes", {})
-                    node["attributes"].update(next["attributes"])
+                    node["attributes"].update(next_node["attributes"])
 
                 if "attributes" in node:
                     if "link" in node["attributes"]:
@@ -143,9 +137,9 @@ class HoyolabNews:
                             node["attributes"]["link"], text
                         )
                     if "bold" in node["attributes"]:
-                        text = "<strong>{}</strong>".format(text)
+                        text = f"<strong>{text}</strong>"
                     if "italic" in node["attributes"]:
-                        text = "<em>{}</em>".format(text)
+                        text = f"<em>{text}</em>"
                     if "color" in node["attributes"]:
                         text = '<span color="{}">{}</span>'.format(
                             node["attributes"]["color"], text
@@ -155,7 +149,7 @@ class HoyolabNews:
                     hn = node["attributes"]["header"]
                     text = f"<h{hn}>{text}</h{hn}>"
                 else:
-                    text = "<p>{}</p>".format(text)
+                    text = f"<p>{text}</p>"
 
                 html_content.append(text)
             elif "image" in node["insert"]:
@@ -182,7 +176,7 @@ class HoyolabNews:
                 img_url = "https://hyl-static-res-prod.hoyolab.com/divider_config/PC/{}.png".format(
                     node["insert"]["divider"]
                 )
-                html_content.append('<p><img src="{}"></p>'.format(img_url))
+                html_content.append(f'<p><img src="{img_url}"></p>')
 
         return "".join(html_content)
 
@@ -194,7 +188,7 @@ class HoyolabNews:
         html_content = []
 
         try:
-            json_content: Dict[str, Any] = json.loads(content)
+            json_content: dict[str, Any] = json.loads(content)
         except json.JSONDecodeError as err:
             raise HoyolabApiError("Could not decode gallery content to JSON!") from err
 
@@ -203,7 +197,7 @@ class HoyolabNews:
 
         if "imgs" in json_content and type(json_content["imgs"]) is list:
             for img in json_content["imgs"]:
-                html_content.append('<p><img src="{}"></p>'.format(img))
+                html_content.append(f'<p><img src="{img}"></p>')
 
         return "".join(html_content)
 
@@ -212,33 +206,33 @@ class HoyolabNews:
         session: aiohttp.ClientSession,
         category: FeedItemCategory,
         category_size: int = DEFAULT_CATEGORY_SIZE,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Request an overview of the latest posts."""
 
         params = {"gids": self._game, "page_size": category_size, "type": category}
 
-        url = pydantic.parse_obj_as(
-            pydantic.HttpUrl, HOYOLAB_API_BASE_URL + "getNewsList"
+        url = TypeAdapter(HttpUrl).validate_python(
+            HOYOLAB_API_BASE_URL + "getNewslist"
         )
 
         response = await self._request(session, params, url)
-        news_list: List[Dict[str, Any]] = response["data"]["list"]
+        news_list: list[dict[str, Any]] = response["data"]["list"]
 
         return news_list
 
     async def get_post(
         self, session: aiohttp.ClientSession, post_id: int
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Request single post with fulltext."""
 
         params = {"gids": self._game, "post_id": post_id}
 
-        url = pydantic.parse_obj_as(
-            pydantic.HttpUrl, HOYOLAB_API_BASE_URL + "getPostFull"
+        url = TypeAdapter(HttpUrl).validate_python(
+            HOYOLAB_API_BASE_URL + "getPostFull"
         )
 
         response = await self._request(session, params, url)
-        post: Dict[str, Any] = response["data"]["post"]
+        post: dict[str, Any] = response["data"]["post"]
 
         return self._transform_post(post)
 
@@ -247,7 +241,7 @@ class HoyolabNews:
         session: aiohttp.ClientSession,
         category: FeedItemCategory,
         category_size: int = DEFAULT_CATEGORY_SIZE,
-    ) -> List[FeedItemMeta]:
+    ) -> list[FeedItemMeta]:
         """Get the meta info of the latest posts in a specified category."""
 
         latest_posts = []
@@ -263,8 +257,7 @@ class HoyolabNews:
                 "last_modified": max(published_ts, modified_ts),
             }
 
-            # parsing for type conversions
-            latest_posts.append(pydantic.parse_obj_as(FeedItemMeta, item_meta))
+            latest_posts.append(FeedItemMeta.model_validate(item_meta))
 
         return latest_posts
 
@@ -293,4 +286,4 @@ class HoyolabNews:
         if len(post["cover_list"]) > 0:
             item["image"] = post["cover_list"][0]["url"]
 
-        return pydantic.parse_obj_as(FeedItem, item)
+        return FeedItem.model_validate(item)

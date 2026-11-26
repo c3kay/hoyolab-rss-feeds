@@ -1,22 +1,14 @@
+import sys
+import tomllib as toml
 from pathlib import Path
-from platform import system
-from stat import S_IREAD
-from stat import S_IWRITE
+from stat import S_IREAD, S_IWRITE
 from typing import Any
-from typing import Dict
 
 import aiofiles
 import pytest
 import pytest_mock
 
-try:
-    import tomllib as toml
-except ImportError:
-    import tomli as toml  # type: ignore
-
-from hoyolabrssfeeds import configs
-from hoyolabrssfeeds import errors
-from hoyolabrssfeeds import models
+from hoyolabrssfeeds import configs, errors, models
 
 
 def test_config_paths(config_path: Path) -> None:
@@ -82,7 +74,7 @@ async def test_default_toml_file(config_path: Path) -> None:
     assert default_config == expected
 
 
-@pytest.mark.skipif(system() == "Windows", reason="Currently not working on Windows")
+@pytest.mark.skipif(sys.platform == "win32", reason="Currently not working on Windows")
 async def test_default_toml_file_io_error(config_path: Path) -> None:
     loader = configs.FeedConfigLoader(config_path)
 
@@ -93,7 +85,7 @@ async def test_default_toml_file_io_error(config_path: Path) -> None:
         await loader.create_default_config_file()
 
 
-@pytest.mark.skipif(system() == "Windows", reason="Currently not working on Windows")
+@pytest.mark.skipif(sys.platform == "win32", reason="Currently not working on Windows")
 async def test_load_toml_file_io_error(config_path: Path) -> None:
     loader = configs.FeedConfigLoader(config_path)
 
@@ -107,7 +99,7 @@ async def test_load_toml_file_io_error(config_path: Path) -> None:
 async def test_create_feed_config(
     mocker: pytest_mock.MockFixture,
     feed_config_no_loader: models.FeedConfig,
-    toml_config_dict: Dict[str, Any],
+    toml_config_dict: dict[str, Any],
 ) -> None:
     loader = configs.FeedConfigLoader()
 
@@ -126,7 +118,7 @@ async def test_create_feed_config(
 
 
 async def test_create_all_feed_configs(
-    mocker: pytest_mock.MockFixture, toml_config_dict: Dict[str, Any]
+    mocker: pytest_mock.MockFixture, toml_config_dict: dict[str, Any]
 ) -> None:
     loader = configs.FeedConfigLoader()
 

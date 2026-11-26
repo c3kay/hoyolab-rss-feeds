@@ -1,30 +1,18 @@
+import tomllib as toml
 from pathlib import Path
 from typing import Any
-from typing import Dict
-from typing import List
-from typing import Optional
 
 import aiofiles
 import pydantic
 
-try:
-    import tomllib as toml
-except ImportError:
-    import tomli as toml  # type: ignore
-
-from .errors import ConfigIOError
-from .errors import ConfigFormatError
-from .models import FeedConfig
-from .models import FeedFileWriterConfig
-from .models import FeedItemCategory
-from .models import FeedMeta
-from .models import Game
+from .errors import ConfigFormatError, ConfigIOError
+from .models import FeedConfig, FeedFileWriterConfig, FeedItemCategory, FeedMeta, Game
 
 
 class FeedConfigLoader:
     """TOML config file loader."""
 
-    def __init__(self, config_path: Optional[Path] = None):
+    def __init__(self, config_path: Path | None = None):
         self._path = config_path or Path("hoyolab-rss-feeds.toml")
 
     @property
@@ -32,28 +20,28 @@ class FeedConfigLoader:
         """TOML config file path."""
         return self._path
 
-    async def _load_from_file(self) -> Dict[str, Any]:
+    async def _load_from_file(self) -> dict[str, Any]:
         """Load and parse config from TOML file."""
 
         try:
             async with aiofiles.open(self._path, "r") as fd:
                 conf_str = await fd.read()
 
-            config: Dict[str, Any] = toml.loads(conf_str)
-        except IOError as err:
+            config: dict[str, Any] = toml.loads(conf_str)
+        except OSError as err:
             raise ConfigIOError(
-                'Could not open config file at "{}"!'.format(self._path)
+                f'Could not open config file at "{self._path}"!'
             ) from err
         except toml.TOMLDecodeError as err:
             raise ConfigFormatError("Could not parse TOML config file!") from err
 
-        if not any([game.name.lower() in config for game in Game]):
+        if not any(game.name.lower() in config for game in Game):
             raise ConfigFormatError("Could not find any game configs!")
 
         return config
 
     @staticmethod
-    def _create_feed_config(game: Game, config_dict: Dict[str, Any]) -> FeedConfig:
+    def _create_feed_config(game: Game, config_dict: dict[str, Any]) -> FeedConfig:
         """Create a feed config from a TOML dict for a specified game."""
 
         games = {g.name.lower() for g in Game}
@@ -75,12 +63,9 @@ class FeedConfigLoader:
             ]
 
             if "categories" in game_config_dict:
-                game_config_dict["categories"] = list(
-                    map(
-                        lambda cat: FeedItemCategory.from_str(cat),
-                        game_config_dict["categories"],
-                    )
-                )
+                game_config_dict["categories"] = [
+                    FeedItemCategory.from_str(cat) for cat in game_config_dict["categories"]
+                ]
 
             feed_meta = FeedMeta(game=game, **game_config_dict)
             feed_config = FeedConfig(feed_meta=feed_meta, writer_configs=writer_configs)
@@ -98,14 +83,14 @@ class FeedConfigLoader:
 
         return self._create_feed_config(game, config)
 
-    async def get_all_feed_configs(self) -> List[FeedConfig]:
+    async def get_all_feed_configs(self) -> list[FeedConfig]:
         """Load and create feed configs for all games found in file."""
 
         config = await self._load_from_file()
 
         return [
             self._create_feed_config(Game.from_str(key), config)
-            for key in config.keys()
+            for key in config
             if key in {g.name.lower() for g in Game}
         ]
 
@@ -117,7 +102,7 @@ class FeedConfigLoader:
         try:
             async with aiofiles.open(self._path, "w") as fd:
                 await fd.write(toml_str)
-        except IOError as err:
+        except OSError as err:
             raise ConfigIOError(
-                'Could not create default config file at "{}"!'.format(self._path)
+                f'Could not create default config file at "{self._path}"!'
             ) from err

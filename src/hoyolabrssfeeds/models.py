@@ -1,18 +1,9 @@
 from datetime import datetime
-from enum import Enum
-from enum import IntEnum, unique
+from enum import Enum, IntEnum, unique
 from pathlib import Path
-from typing import List
-from typing import Optional
-from typing import Type
-from typing import TypeVar
+from typing import Self
 
-from pydantic import BaseModel
-from pydantic import HttpUrl
-
-_IC = TypeVar("_IC", bound="FeedItemCategory")
-_G = TypeVar("_G", bound="Game")
-
+from pydantic import BaseModel, ConfigDict, HttpUrl
 
 # --- ENUMS ---
 
@@ -24,11 +15,11 @@ class FeedItemCategory(IntEnum):
     INFO = 3
 
     @classmethod
-    def from_str(cls: Type[_IC], category_str: str) -> _IC:
+    def from_str(cls, category_str: str) -> Self:
         try:
             return cls[category_str.upper()]
         except KeyError as err:
-            raise ValueError('Unknown category "{}"!'.format(category_str)) from err
+            raise ValueError(f'Unknown category "{category_str}"!') from err
 
 
 @unique
@@ -43,11 +34,11 @@ class Game(IntEnum):
     PLANET = 10
 
     @classmethod
-    def from_str(cls: Type[_G], game_str: str) -> _G:
+    def from_str(cls, game_str: str) -> Self:
         try:
             return cls[game_str.upper()]
         except KeyError as err:
-            raise ValueError('Unknown game "{}"!'.format(game_str)) from err
+            raise ValueError(f'Unknown game "{game_str}"!') from err
 
 
 @unique
@@ -85,20 +76,21 @@ class Language(str, Enum):
 
 
 class MyBaseModel(BaseModel):
-    # https://docs.pydantic.dev/usage/model_config/#options
-    class Config:
-        extra = "forbid"
-        anystr_strip_whitespace = True
-        min_anystr_length = 1
+    # https://pydantic.dev/docs/validation/latest/api/pydantic/config/#pydantic.config.ConfigDict
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        str_min_length=1,
+    )
 
 
 class FeedMeta(MyBaseModel):
     game: Game
     category_size: int = 5
-    categories: List[FeedItemCategory] = [c for c in FeedItemCategory]
+    categories: list[FeedItemCategory] = [c for c in FeedItemCategory]
     language: Language = Language.ENGLISH
-    title: Optional[str] = None
-    icon: Optional[HttpUrl] = None
+    title: str | None = None
+    icon: HttpUrl | None = None
 
 
 class FeedItem(MyBaseModel):
@@ -108,9 +100,9 @@ class FeedItem(MyBaseModel):
     content: str
     category: FeedItemCategory
     published: datetime
-    updated: Optional[datetime] = None
-    image: Optional[HttpUrl] = None
-    summary: Optional[str] = None
+    updated: datetime | None = None
+    image: HttpUrl | None = None
+    summary: str | None = None
 
 
 class FeedItemMeta(MyBaseModel):
@@ -124,10 +116,10 @@ class FeedFileConfig(MyBaseModel):
 
 
 class FeedFileWriterConfig(FeedFileConfig):
-    url: Optional[HttpUrl] = None
+    url: HttpUrl | None = None
 
 
 class FeedConfig(MyBaseModel):
     feed_meta: FeedMeta
-    writer_configs: List[FeedFileWriterConfig]
-    loader_config: Optional[FeedFileConfig] = None
+    writer_configs: list[FeedFileWriterConfig]
+    loader_config: FeedFileConfig | None = None

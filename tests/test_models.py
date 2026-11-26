@@ -1,5 +1,6 @@
+from pytest import raises
+
 from hoyolabrssfeeds import models
-import pytest
 
 # -- NOTE: This module does only test custom methods for pydantic models! --
 
@@ -10,7 +11,7 @@ def test_item_category_from_str(category: models.FeedItemCategory) -> None:
 
 
 def test_invalid_category_str() -> None:
-    with pytest.raises(ValueError):
+    with raises(ValueError):
         models.FeedItemCategory.from_str("Invalid")
 
 
@@ -20,5 +21,5 @@ def test_game_from_str(game: models.Game) -> None:
 
 
 def test_invalid_game_str() -> None:
-    with pytest.raises(ValueError):
+    with raises(ValueError):
         models.Game.from_str("Invalid")

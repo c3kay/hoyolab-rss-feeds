@@ -1,20 +1,14 @@
 import json
-from abc import ABCMeta
-from abc import abstractmethod
+from abc import ABCMeta, abstractmethod
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
-from typing import Dict
-from typing import List
-from typing import Set
 from xml.etree import ElementTree
 
 import aiofiles
 
 from .errors import FeedIOError
-from .models import FeedFileWriterConfig
-from .models import FeedItem
-from .models import FeedMeta
-from .models import FeedType
+from .models import FeedFileWriterConfig, FeedItem, FeedMeta, FeedType
 
 
 class AbstractFeedFileWriter(metaclass=ABCMeta):
@@ -29,9 +23,8 @@ class AbstractFeedFileWriter(metaclass=ABCMeta):
         return self._config
 
     @abstractmethod
-    async def write_feed(self, feed_meta: FeedMeta, feed_items: List[FeedItem]) -> None:
+    async def write_feed(self, feed_meta: FeedMeta, feed_items: list[FeedItem]) -> None:
         """Write feed to file."""
-        pass
 
 
 class FeedFileWriterFactory:
@@ -44,7 +37,7 @@ class FeedFileWriterFactory:
         }
 
     @property
-    def feed_types(self) -> Set[FeedType]:
+    def feed_types(self) -> set[FeedType]:
         """Set of feed types for which writers are registered."""
         return set(self._writers.keys())
 
@@ -56,16 +49,14 @@ class FeedFileWriterFactory:
 class JSONFeedFileWriter(AbstractFeedFileWriter):
     """Export feed as JSON-Feed format (https://www.jsonfeed.org/version/1.1/)."""
 
-    async def write_feed(self, feed_meta: FeedMeta, feed_items: List[FeedItem]) -> None:
+    async def write_feed(self, feed_meta: FeedMeta, feed_items: list[FeedItem]) -> None:
         """Write feed to JSON file."""
 
-        feed: Dict[str, Any] = {
+        feed: dict[str, Any] = {
             "version": "https://jsonfeed.org/version/1.1",
-            "title": feed_meta.title or "{} News".format(feed_meta.game.name.title()),
+            "title": feed_meta.title or f"{feed_meta.game.name.title()} News",
             "language": str(feed_meta.language),
-            "home_page_url": "https://www.hoyolab.com/circles/{}".format(
-                feed_meta.game
-            ),
+            "home_page_url": f"https://www.hoyolab.com/circles/{feed_meta.game}",
         }
 
         if self.config.url is not None:
@@ -79,18 +70,18 @@ class JSONFeedFileWriter(AbstractFeedFileWriter):
         try:
             async with aiofiles.open(self.config.path, "w", encoding="utf-8") as fd:
                 await fd.write(json.dumps(feed))
-        except IOError as err:
+        except OSError as err:
             raise FeedIOError(
-                'Could not write JSON file to "{}"!'.format(self.config.path)
+                f'Could not write JSON file to "{self.config.path}"!'
             ) from err
 
     @staticmethod
-    def create_json_feed_item(item: FeedItem) -> Dict[str, Any]:
+    def create_json_feed_item(item: FeedItem) -> dict[str, Any]:
         """Convert FeedItem to JSON-Feed item."""
 
         json_item = {
             "id": str(item.id),
-            "url": "https://www.hoyolab.com/article/{}".format(item.id),
+            "url": f"https://www.hoyolab.com/article/{item.id}",
             "title": item.title,
             "authors": [{"name": item.author}],
             "tags": [item.category.name.title()],
@@ -113,7 +104,7 @@ class JSONFeedFileWriter(AbstractFeedFileWriter):
 class AtomFeedFileWriter(AbstractFeedFileWriter):
     """Export feed as Atom format (https://validator.w3.org/feed/docs/atom.html)."""
 
-    async def write_feed(self, feed_meta: FeedMeta, feed_items: List[FeedItem]) -> None:
+    async def write_feed(self, feed_meta: FeedMeta, feed_items: list[FeedItem]) -> None:
         """Write feed to Atom file."""
 
         # this is a workaround to avoid dealing with namespaces...
@@ -124,10 +115,10 @@ class AtomFeedFileWriter(AbstractFeedFileWriter):
 
         root = ElementTree.Element("feed", meta_params)
 
-        id_str = "tag:hoyolab.com,2021:/official/{}".format(feed_meta.game)
+        id_str = f"tag:hoyolab.com,2021:/official/{feed_meta.game}"
         ElementTree.SubElement(root, "id").text = id_str
 
-        title_str = feed_meta.title or "{} News".format(feed_meta.game.name.title())
+        title_str = feed_meta.title or f"{feed_meta.game.name.title()} News"
         ElementTree.SubElement(root, "title").text = title_str
 
         updated_str = datetime.now().astimezone().isoformat()
@@ -137,7 +128,7 @@ class AtomFeedFileWriter(AbstractFeedFileWriter):
             root,
             "link",
             {
-                "href": "https://www.hoyolab.com/circles/{}".format(feed_meta.game),
+                "href": f"https://www.hoyolab.com/circles/{feed_meta.game}",
                 "rel": "alternate",
                 "type": "text/html",
             },
@@ -148,14 +139,14 @@ class AtomFeedFileWriter(AbstractFeedFileWriter):
                 root,
                 "link",
                 {
-                    "href": self.config.url,
+                    "href": str(self.config.url),
                     "rel": "self",
                     "type": "application/atom+xml",
                 },
             )
 
         if feed_meta.icon:
-            ElementTree.SubElement(root, "icon").text = feed_meta.icon
+            ElementTree.SubElement(root, "icon").text = str(feed_meta.icon)
 
         entries = self.create_atom_feed_entries(feed_items)
         root.extend(entries)
@@ -165,15 +156,15 @@ class AtomFeedFileWriter(AbstractFeedFileWriter):
         try:
             async with aiofiles.open(self.config.path, "wb") as fd:
                 await fd.write(xml_bytes)
-        except IOError as err:
+        except OSError as err:
             raise FeedIOError(
-                'Could not write Atom file to "{}"!'.format(self.config.path)
+                f'Could not write Atom file to "{self.config.path}"!'
             ) from err
 
     @staticmethod
     def create_atom_feed_entries(
-        feed_items: List[FeedItem],
-    ) -> List[ElementTree.Element]:
+        feed_items: Iterable[FeedItem],
+    ) -> list[ElementTree.Element]:
         """Create Atom feed entries from given feed items."""
 
         entries = []
@@ -182,7 +173,7 @@ class AtomFeedFileWriter(AbstractFeedFileWriter):
             entry = ElementTree.Element("entry")
 
             published_day = item.published.astimezone().date().isoformat()
-            id_str = "tag:hoyolab.com,{}:{}".format(published_day, item.id)
+            id_str = f"tag:hoyolab.com,{published_day}:{item.id}"
             ElementTree.SubElement(entry, "id").text = id_str
 
             ElementTree.SubElement(entry, "title").text = item.title
@@ -191,7 +182,7 @@ class AtomFeedFileWriter(AbstractFeedFileWriter):
                 entry,
                 "link",
                 {
-                    "href": "https://www.hoyolab.com/article/{}".format(item.id),
+                    "href": f"https://www.hoyolab.com/article/{item.id}",
                     "rel": "alternate",
                     "type": "text/html",
                 },

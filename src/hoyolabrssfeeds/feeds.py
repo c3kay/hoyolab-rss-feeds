@@ -1,27 +1,15 @@
-import asyncio
-import logging
-from typing import List
-from typing import Optional
-from typing import Type
-from typing import TypeVar
+from asyncio import gather
+from logging import getLogger
+from typing import Self
 
 import aiohttp
 
 from .hoyolab import HoyolabNews
-from .loaders import AbstractFeedFileLoader
-from .loaders import FeedFileLoaderFactory
-from .models import FeedConfig
-from .models import FeedItem
-from .models import FeedItemCategory
-from .models import FeedMeta
-from .writers import AbstractFeedFileWriter
-from .writers import FeedFileWriterFactory
+from .loaders import AbstractFeedFileLoader, FeedFileLoaderFactory
+from .models import FeedConfig, FeedItem, FeedItemCategory, FeedMeta
+from .writers import AbstractFeedFileWriter, FeedFileWriterFactory
 
-# used for class-methods
-_GF = TypeVar("_GF", bound="GameFeed")
-_GFC = TypeVar("_GFC", bound="GameFeedCollection")
-
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 
 class GameFeed:
@@ -30,8 +18,8 @@ class GameFeed:
     def __init__(
         self,
         feed_meta: FeedMeta,
-        feed_writers: List[AbstractFeedFileWriter],
-        feed_loader: Optional[AbstractFeedFileLoader] = None,
+        feed_writers: list[AbstractFeedFileWriter],
+        feed_loader: AbstractFeedFileLoader | None = None,
     ) -> None:
         # warn if identical paths for writers are found
         writer_paths = [str(writer.config.path) for writer in feed_writers]
@@ -57,7 +45,7 @@ class GameFeed:
         return self._was_updated
 
     @classmethod
-    def from_config(cls: Type[_GF], feed_config: FeedConfig) -> _GF:
+    def from_config(cls, feed_config: FeedConfig) -> Self:
         """Create an instance via a feed config."""
 
         writer_factory = FeedFileWriterFactory()
@@ -76,7 +64,7 @@ class GameFeed:
         return cls(feed_config.feed_meta, writers, loader)
 
     async def create_feed(
-        self, session: Optional[aiohttp.ClientSession] = None
+        self, session: aiohttp.ClientSession | None = None
     ) -> None:
         """Create or update a feed and write it to files."""
 
@@ -94,7 +82,7 @@ class GameFeed:
         feed_items = await self._feed_loader.get_feed_items()
 
         try:
-            category_feeds = await asyncio.gather(
+            category_feeds = await gather(
                 *[
                     self._update_category_feed(
                         local_session,
@@ -109,14 +97,14 @@ class GameFeed:
                 await local_session.close()
 
         if self._was_updated:
-            combined_feed: List[FeedItem] = []
+            combined_feed: list[FeedItem] = []
             for feed in category_feeds:
                 combined_feed.extend(feed)
 
             # sort feed items descending by id -> latest at the top
             combined_feed.sort(key=lambda item: item.id, reverse=True)
 
-            await asyncio.gather(
+            await gather(
                 *[
                     writer.write_feed(self._feed_meta, combined_feed)
                     for writer in self._feed_writers
@@ -137,8 +125,8 @@ class GameFeed:
         self,
         session: aiohttp.ClientSession,
         category: FeedItemCategory,
-        category_items: List[FeedItem],
-    ) -> List[FeedItem]:
+        category_items: list[FeedItem],
+    ) -> list[FeedItem]:
         """Create or update a specific category feed."""
 
         known_ids = {
@@ -174,7 +162,7 @@ class GameFeed:
                 filter(lambda item: item.id not in new_or_outdated_ids, category_items)
             )
 
-            fetched_items = await asyncio.gather(
+            fetched_items = await gather(
                 *[
                     self._hoyolab.get_feed_item(session, item_id)
                     for item_id in new_or_outdated_ids
@@ -197,9 +185,9 @@ class GameFeedCollection:
 
     def __init__(
         self,
-        feed_metas: List[FeedMeta],
-        feed_writers: List[List[AbstractFeedFileWriter]],
-        feed_loaders: List[Optional[AbstractFeedFileLoader]],
+        feed_metas: list[FeedMeta],
+        feed_writers: list[list[AbstractFeedFileWriter]],
+        feed_loaders: list[AbstractFeedFileLoader | None],
     ) -> None:
         if not (len(feed_metas) == len(feed_writers) == len(feed_loaders)):
             raise ValueError("Parameter lists do not have the same length!")
@@ -210,12 +198,12 @@ class GameFeedCollection:
         ]
 
     @classmethod
-    def from_configs(cls: Type[_GFC], feed_configs: List[FeedConfig]) -> _GFC:
+    def from_configs(cls, feed_configs: list[FeedConfig]) -> Self:
         """Create an instance via feed configs."""
 
-        metas: List[FeedMeta] = []
-        writers: List[List[AbstractFeedFileWriter]] = []
-        loaders: List[Optional[AbstractFeedFileLoader]] = []
+        metas: list[FeedMeta] = []
+        writers: list[list[AbstractFeedFileWriter]] = []
+        loaders: list[AbstractFeedFileLoader | None] = []
 
         for feed_config in feed_configs:
             metas.append(feed_config.feed_meta)
@@ -238,14 +226,14 @@ class GameFeedCollection:
         return cls(metas, writers, loaders)
 
     async def create_feeds(
-        self, session: Optional[aiohttp.ClientSession] = None
+        self, session: aiohttp.ClientSession | None = None
     ) -> None:
         """Create or update a feed and write it to files."""
 
         local_session = session or aiohttp.ClientSession()
 
         try:
-            await asyncio.gather(
+            await gather(
                 *[feed.create_feed(local_session) for feed in self._game_feeds]
             )
         finally:

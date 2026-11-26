@@ -1,20 +1,18 @@
 from datetime import datetime
-from typing import List, Any
+from typing import Any
 
 import aiohttp
 import pytest
 import pytest_mock
 
-from hoyolabrssfeeds import feeds
-from hoyolabrssfeeds import models
+from hoyolabrssfeeds import feeds, models
 from hoyolabrssfeeds.loaders import AbstractFeedFileLoader
-from hoyolabrssfeeds.writers import AbstractFeedFileWriter
-from hoyolabrssfeeds.writers import JSONFeedFileWriter
+from hoyolabrssfeeds.writers import AbstractFeedFileWriter, JSONFeedFileWriter
 
 
 def test_game_feed_was_updated(
     feed_meta: models.FeedMeta,
-    mocked_writers: List[AbstractFeedFileWriter],
+    mocked_writers: list[AbstractFeedFileWriter],
     mocked_loader: AbstractFeedFileLoader,
 ) -> None:
     feed = feeds.GameFeed(feed_meta, mocked_writers, mocked_loader)
@@ -47,6 +45,7 @@ def test_from_config(feed_config: models.FeedConfig) -> None:
     writer_configs = [writer.config for writer in game_feed._feed_writers]
     assert writer_configs == feed_config.writer_configs
 
+    assert game_feed._feed_loader is not None
     assert issubclass(type(game_feed._feed_loader), AbstractFeedFileLoader)
     assert game_feed._feed_loader.config == feed_config.loader_config
 
@@ -62,11 +61,13 @@ def test_init_no_loader(
     feed_meta: models.FeedMeta,
     json_feed_file_writer_config: models.FeedFileWriterConfig,
 ) -> None:
-    writers: List[AbstractFeedFileWriter] = [
+    writers: list[AbstractFeedFileWriter] = [
         JSONFeedFileWriter(json_feed_file_writer_config)
     ]
     game_feed = feeds.GameFeed(feed_meta, writers)
 
+    assert game_feed._feed_loader is not None
+    assert game_feed._feed_loader.config is not None
     assert game_feed._feed_loader.config.feed_type == models.FeedType.JSON
 
 
@@ -74,23 +75,24 @@ async def test_category_feed_new_item(
     mocker: pytest_mock.MockFixture,
     client_session: aiohttp.ClientSession,
     feed_meta: models.FeedMeta,
-    mocked_writers: List[AbstractFeedFileWriter],
+    mocked_writers: list[AbstractFeedFileWriter],
     mocked_loader: AbstractFeedFileLoader,
     feed_item: models.FeedItem,
 ) -> None:
     feed_meta.category_size = 2
 
-    new_item = feed_item.copy()
+    new_item = feed_item.model_copy()
     new_item.id += 1
-    new_item.published = datetime.now()
-    new_item.updated = datetime.now()
+    today = datetime.now().astimezone()
+    new_item.published = today
+    new_item.updated = today
 
     mocked_metas = mocker.patch(
         "hoyolabrssfeeds.feeds.HoyolabNews.get_latest_item_metas",
         spec=True,
         return_value=[
-            models.FeedItemMeta(id=new_item.id, last_modified=new_item.updated),
-            models.FeedItemMeta(id=feed_item.id, last_modified=feed_item.updated),
+            models.FeedItemMeta(id=new_item.id, last_modified=new_item.updated or today),
+            models.FeedItemMeta(id=feed_item.id, last_modified=feed_item.updated or today),
         ],
     )
 
@@ -123,24 +125,25 @@ async def test_category_feed_updated_item(
     mocker: pytest_mock.MockFixture,
     client_session: aiohttp.ClientSession,
     feed_meta: models.FeedMeta,
-    mocked_writers: List[AbstractFeedFileWriter],
+    mocked_writers: list[AbstractFeedFileWriter],
     mocked_loader: AbstractFeedFileLoader,
     feed_item: models.FeedItem,
 ) -> None:
     feed_meta.category_size = 2
 
-    updated_item = feed_item.copy()
-    updated_item.updated = datetime.now().astimezone()
+    updated_item = feed_item.model_copy()
+    today = datetime.now().astimezone()
+    updated_item.updated = today
 
-    other_item = feed_item.copy()
+    other_item = feed_item.model_copy()
     other_item.id += 1
 
     mocked_metas = mocker.patch(
         "hoyolabrssfeeds.feeds.HoyolabNews.get_latest_item_metas",
         spec=True,
         return_value=[
-            models.FeedItemMeta(id=other_item.id, last_modified=other_item.updated),
-            models.FeedItemMeta(id=updated_item.id, last_modified=updated_item.updated),
+            models.FeedItemMeta(id=other_item.id, last_modified=other_item.updated or today),
+            models.FeedItemMeta(id=updated_item.id, last_modified=updated_item.updated or today),
         ],
     )
 
@@ -172,7 +175,7 @@ async def test_category_feed_unchanged(
     mocker: pytest_mock.MockFixture,
     client_session: aiohttp.ClientSession,
     feed_meta: models.FeedMeta,
-    mocked_writers: List[AbstractFeedFileWriter],
+    mocked_writers: list[AbstractFeedFileWriter],
     mocked_loader: AbstractFeedFileLoader,
     feed_item: models.FeedItem,
 ) -> None:
@@ -180,7 +183,7 @@ async def test_category_feed_unchanged(
         "hoyolabrssfeeds.feeds.HoyolabNews.get_latest_item_metas",
         spec=True,
         return_value=[
-            models.FeedItemMeta(id=feed_item.id, last_modified=feed_item.updated)
+            models.FeedItemMeta(id=feed_item.id, last_modified=feed_item.updated or datetime.now().astimezone())
         ],
     )
 
@@ -206,10 +209,10 @@ async def test_category_feed_unchanged(
 async def test_create_feed(
     mocker: pytest_mock.MockFixture,
     feed_meta: models.FeedMeta,
-    mocked_writers: List[Any],
+    mocked_writers: list[Any],
     mocked_loader: Any,
-    category_feeds: List[List[models.FeedItem]],
-    combined_feed: List[models.FeedItem],
+    category_feeds: list[list[models.FeedItem]],
+    combined_feed: list[models.FeedItem],
 ) -> None:
     mocked_update_feed = mocker.patch(
         "hoyolabrssfeeds.feeds.GameFeed._update_category_feed",
@@ -245,10 +248,10 @@ async def test_create_feed_unchanged(
     mocker: pytest_mock.MockFixture,
     client_session: aiohttp.ClientSession,
     feed_meta: models.FeedMeta,
-    mocked_writers: List[Any],
+    mocked_writers: list[Any],
     mocked_loader: Any,
-    category_feeds: List[List[models.FeedItem]],
-    combined_feed: List[models.FeedItem],
+    category_feeds: list[list[models.FeedItem]],
+    combined_feed: list[models.FeedItem],
 ) -> None:
     # set known feed items from file
     mocked_loader.get_feed_items.return_value = combined_feed
@@ -278,7 +281,7 @@ async def test_create_feed_one_category(
     client_session: aiohttp.ClientSession,
     feed_meta: models.FeedMeta,
     feed_item: models.FeedItem,
-    mocked_writers: List[Any],
+    mocked_writers: list[Any],
     mocked_loader: Any,
 ) -> None:
     feed_meta.categories = [feed_item.category]
@@ -331,7 +334,7 @@ def test_collection_from_config(
 async def test_create_feed_collections(
     mocker: pytest_mock.MockFixture,
     feed_meta: models.FeedMeta,
-    mocked_writers: List[AbstractFeedFileWriter],
+    mocked_writers: list[AbstractFeedFileWriter],
     mocked_loader: AbstractFeedFileLoader,
 ) -> None:
     mocked_create = mocker.patch(
@@ -352,7 +355,7 @@ async def test_create_feed_collections(
 
 async def test_invalid_feed_collection(
     feed_meta: models.FeedMeta,
-    mocked_writers: List[AbstractFeedFileWriter],
+    mocked_writers: list[AbstractFeedFileWriter],
     mocked_loader: AbstractFeedFileLoader,
 ) -> None:
     with pytest.raises(ValueError):

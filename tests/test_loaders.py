@@ -1,19 +1,14 @@
 import json
-from platform import system
+import sys
 from stat import S_IWRITE
 from typing import Any
-from typing import Dict
-from typing import List
 from xml.etree import ElementTree
 
 import aiofiles
 import pytest
 import pytest_mock
 
-from hoyolabrssfeeds import errors
-from hoyolabrssfeeds import loaders
-from hoyolabrssfeeds import models
-from hoyolabrssfeeds import writers
+from hoyolabrssfeeds import errors, loaders, models, writers
 
 # ---- FACTORY TESTS ----
 
@@ -78,8 +73,8 @@ def test_json_feed_loader_config(json_feed_file_config: models.FeedFileConfig) -
 
 async def test_json_feed_loader(
     mocker: pytest_mock.MockFixture,
-    json_feed_items: Dict[str, Any],
-    feed_item_list: List[models.FeedItem],
+    json_feed_items: dict[str, Any],
+    feed_item_list: list[models.FeedItem],
     json_feed_file_config: models.FeedFileConfig,
 ) -> None:
     mocked_load = mocker.patch(
@@ -102,7 +97,7 @@ async def test_json_feed_loader(
 
 async def test_invalid_json_feed_values(
     mocker: pytest_mock.MockFixture,
-    json_feed_items: Dict[str, Any],
+    json_feed_items: dict[str, Any],
     json_feed_file_config: models.FeedFileConfig,
 ) -> None:
     # set invalid value
@@ -168,7 +163,7 @@ async def test_load_invalid_json_file(
         await loader._load_from_file()
 
 
-@pytest.mark.skipif(system() == "Windows", reason="Currently not working on Windows")
+@pytest.mark.skipif(sys.platform == "win32", reason="Currently not working on Windows")
 async def test_load_json_file_io_error(
     json_feed_file_config: models.FeedFileConfig,
 ) -> None:
@@ -192,7 +187,7 @@ def test_atom_feed_loader_config(atom_feed_file_config: models.FeedFileConfig) -
 
 async def test_atom_feed_loader(
     mocker: pytest_mock.MockFixture,
-    feed_item_list: List[models.FeedItem],
+    feed_item_list: list[models.FeedItem],
     atom_feed_entries: ElementTree.Element,
     atom_feed_file_config: models.FeedFileConfig,
 ) -> None:
@@ -299,7 +294,7 @@ async def test_load_invalid_atom_file(
         await loader._load_from_file()
 
 
-@pytest.mark.skipif(system() == "Windows", reason="Currently not working on Windows")
+@pytest.mark.skipif(sys.platform == "win32", reason="Currently not working on Windows")
 async def test_load_atom_file_io_error(
     atom_feed_file_config: models.FeedFileConfig,
 ) -> None:

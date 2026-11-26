@@ -1,15 +1,12 @@
 import json
-from platform import system
+import sys
 from stat import S_IREAD
-from typing import List
 
 import aiofiles
 import atoma  # type: ignore
 import pytest
 
-from hoyolabrssfeeds import errors
-from hoyolabrssfeeds import models
-from hoyolabrssfeeds import writers
+from hoyolabrssfeeds import errors, models, writers
 
 # ---- FACTORY TESTS ----
 
@@ -51,7 +48,7 @@ def test_json_feed_writer_config(
 async def test_json_feed_writer(
     json_feed_file_writer_config: models.FeedFileWriterConfig,
     feed_meta: models.FeedMeta,
-    feed_item_list: List[models.FeedItem],
+    feed_item_list: list[models.FeedItem],
 ) -> None:
     writer = writers.JSONFeedFileWriter(json_feed_file_writer_config)
 
@@ -70,7 +67,7 @@ async def test_json_feed_writer(
     assert feed.title == feed_meta.title
 
 
-@pytest.mark.skipif(system() == "Windows", reason="Currently not working on Windows")
+@pytest.mark.skipif(sys.platform == "win32", reason="Currently not working on Windows")
 async def test_write_json_feed_io_error(
     json_feed_file_writer_config: models.FeedFileWriterConfig,
     feed_meta: models.FeedMeta,
@@ -98,7 +95,7 @@ def test_atom_feed_writer_config(
 async def test_atom_feed_writer(
     atom_feed_file_writer_config: models.FeedFileWriterConfig,
     feed_meta: models.FeedMeta,
-    feed_item_list: List[models.FeedItem],
+    feed_item_list: list[models.FeedItem],
 ) -> None:
     writer = writers.AtomFeedFileWriter(atom_feed_file_writer_config)
 
@@ -113,10 +110,11 @@ async def test_atom_feed_writer(
     feed = atoma.parse_atom_bytes(feed_bytes)
 
     assert len(feed.entries) == len(feed_item_list)
+    assert feed.title is not None
     assert feed.title.value == feed_meta.title
 
 
-@pytest.mark.skipif(system() == "Windows", reason="Currently not working on Windows")
+@pytest.mark.skipif(sys.platform == "win32", reason="Currently not working on Windows")
 async def test_write_atom_feed_io_error(
     atom_feed_file_writer_config: models.FeedFileWriterConfig,
     feed_meta: models.FeedMeta,

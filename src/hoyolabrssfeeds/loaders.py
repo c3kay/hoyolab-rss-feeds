@@ -1,24 +1,16 @@
 import json
-from abc import ABCMeta
-from abc import abstractmethod
+from abc import ABCMeta, abstractmethod
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
-from typing import Dict
-from typing import List
-from typing import Set
 from xml.etree import ElementTree
 
 import aiofiles
 import pydantic
 
-from .errors import FeedFormatError
-from .errors import FeedIOError
-from .models import FeedFileConfig
-from .models import FeedItem
-from .models import FeedItemCategory
-from .models import FeedType
-from .writers import AbstractFeedFileWriter
-from .writers import JSONFeedFileWriter
+from .errors import FeedFormatError, FeedIOError
+from .models import FeedFileConfig, FeedItem, FeedItemCategory, FeedType
+from .writers import AbstractFeedFileWriter, JSONFeedFileWriter
 
 
 class AbstractFeedFileLoader(metaclass=ABCMeta):
@@ -33,9 +25,8 @@ class AbstractFeedFileLoader(metaclass=ABCMeta):
         return self._config
 
     @abstractmethod
-    async def get_feed_items(self) -> List[FeedItem]:
+    async def get_feed_items(self) -> list[FeedItem]:
         """Get the items of the feed or an empty list if they do not exist."""
-        pass
 
 
 class FeedFileLoaderFactory:
@@ -48,7 +39,7 @@ class FeedFileLoaderFactory:
         }
 
     @property
-    def feed_types(self) -> Set[FeedType]:
+    def feed_types(self) -> set[FeedType]:
         """Set of feed types for which writers are registered."""
         return set(self._loaders.keys())
 
@@ -57,19 +48,19 @@ class FeedFileLoaderFactory:
         return self._loaders[config.feed_type](config)
 
     def create_any_loader(
-        self, writers: List[AbstractFeedFileWriter]
+        self, writers: Iterable[AbstractFeedFileWriter]
     ) -> AbstractFeedFileLoader:
         """Create a suitable loader from given writers."""
 
         # prefer json loader if available
         for writer in writers:
             if isinstance(writer, JSONFeedFileWriter):
-                json_config = pydantic.parse_obj_as(FeedFileConfig, writer.config)
+                json_config = FeedFileConfig.model_validate(writer.config)
                 return self.create_loader(json_config)
 
         for writer in writers:
             if writer.config.feed_type in self._loaders:
-                loader_config = pydantic.parse_obj_as(FeedFileConfig, writer.config)
+                loader_config = FeedFileConfig.model_validate(writer.config)
                 return self.create_loader(loader_config)
 
         raise ValueError("Could not create loader from given writers!")
@@ -78,7 +69,7 @@ class FeedFileLoaderFactory:
 class JSONFeedFileLoader(AbstractFeedFileLoader):
     """Load feed from JSON-Feed format (https://www.jsonfeed.org/version/1.1/)."""
 
-    async def get_feed_items(self) -> List[FeedItem]:
+    async def get_feed_items(self) -> list[FeedItem]:
         """Returns feed items of JSON-Feed if feed exists."""
 
         if not self.config.path.exists():
@@ -109,25 +100,27 @@ class JSONFeedFileLoader(AbstractFeedFileLoader):
                 if "image" in item:
                     item_dict["image"] = item["image"]
 
-                feed_items.append(item_dict)
+                feed_items.append(FeedItem.model_validate(item_dict))
+        except pydantic.ValidationError as err:
+            raise FeedFormatError("Invalid format of JSON-Feed items!") from err
         except KeyError as err:
             raise FeedFormatError("Could not find required key in JSON feed!") from err
         except ValueError as err:
             raise FeedFormatError("Could not load JSON feed items!") from err
 
-        return pydantic.parse_obj_as(List[FeedItem], feed_items)
+        return feed_items
 
-    async def _load_from_file(self) -> Dict[str, Any]:
+    async def _load_from_file(self) -> dict[str, Any]:
         """Load JSON-Feed from file."""
 
         try:
             async with aiofiles.open(self.config.path, "r") as fd:
                 feed_json = await fd.read()
 
-            feed: Dict[str, Any] = json.loads(feed_json)
-        except IOError as err:
+            feed: dict[str, Any] = json.loads(feed_json)
+        except OSError as err:
             raise FeedIOError(
-                'Could not read JSON file from "{}"!'.format(self.config.path)
+                f'Could not read JSON file from "{self.config.path}"!'
             ) from err
         except json.JSONDecodeError as err:
             raise FeedFormatError("Could not decode JSON file!") from err
@@ -138,7 +131,7 @@ class JSONFeedFileLoader(AbstractFeedFileLoader):
 class AtomFeedFileLoader(AbstractFeedFileLoader):
     """Load feed from Atom format (https://validator.w3.org/feed/docs/atom.html)."""
 
-    async def get_feed_items(self) -> List[FeedItem]:
+    async def get_feed_items(self) -> list[FeedItem]:
         """Returns feed items of Atom feed if feed exists."""
 
         if not self.config.path.exists():
@@ -184,12 +177,12 @@ class AtomFeedFileLoader(AbstractFeedFileLoader):
                 "updated": updated,
             }
 
-            feed_items.append(item_dict)
+            try:
+                feed_items.append(FeedItem.model_validate(item_dict))
+            except pydantic.ValidationError as err:
+                raise FeedFormatError("Invalid format of Atom feed items!") from err
 
-        try:
-            return pydantic.parse_obj_as(List[FeedItem], feed_items)
-        except pydantic.ValidationError as err:
-            raise FeedFormatError("Could not load Atom feed entries!") from err
+        return feed_items
 
     async def _load_from_file(self) -> ElementTree.Element:
         """Load Atom feed from file."""
@@ -198,14 +191,13 @@ class AtomFeedFileLoader(AbstractFeedFileLoader):
             async with aiofiles.open(self.config.path, "r") as fd:
                 feed_str = await fd.read()
 
-            # removing default namespace declaration from xml because it makes
-            # parsing MUCH easier
+            # removing default namespace declaration from XML because it simplifies parsing
             feed_str = feed_str.replace(' xmlns="http://www.w3.org/2005/Atom"', "", 1)
 
             root = ElementTree.fromstring(feed_str)
-        except IOError as err:
+        except OSError as err:
             raise FeedIOError(
-                'Could not read Atom file from "{}"!'.format(self.config.path)
+                f'Could not read Atom file from "{self.config.path}"!'
             ) from err
         except ElementTree.ParseError as err:
             raise FeedFormatError("Could not parse Atom file!") from err

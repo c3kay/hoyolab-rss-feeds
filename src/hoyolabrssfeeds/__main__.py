@@ -1,9 +1,8 @@
-import argparse
 import asyncio
 import logging
+import sys
+from argparse import ArgumentParser
 from pathlib import Path
-from platform import system
-from typing import Optional
 
 from .configs import FeedConfigLoader
 from .feeds import GameFeedCollection
@@ -11,7 +10,9 @@ from .feeds import GameFeedCollection
 logger = logging.getLogger(__package__)
 
 
-async def create_feeds(config_path: Optional[Path] = None) -> None:
+async def create_feeds(config_path: Path | None = None) -> None:
+    """Create feeds from TOML config files."""
+
     # fallback path defined in config loader if no path given
     config_loader = FeedConfigLoader(config_path)
 
@@ -26,11 +27,9 @@ async def create_feeds(config_path: Optional[Path] = None) -> None:
 
 
 def cli() -> None:
-    if system() == "Windows":
-        # default policy not working on windows
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # type: ignore
+    """Parse command line arguments and run."""
 
-    arg_parser = argparse.ArgumentParser(
+    arg_parser = ArgumentParser(
         prog="hoyolab-rss-feeds", description="Generate Hoyolab RSS feeds."
     )
 
@@ -56,8 +55,13 @@ def cli() -> None:
         level=logging.INFO,
     )
 
-    asyncio.run(create_feeds(args.config_path))
-
+    if sys.platform == "win32":
+        asyncio.run(
+            create_feeds(args.config_path),
+            loop_factory=asyncio.SelectorEventLoop
+        )
+    else:
+        asyncio.run(create_feeds(args.config_path))
 
 if __name__ == "__main__":
     cli()

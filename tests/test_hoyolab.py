@@ -1,15 +1,13 @@
-from datetime import datetime
-from datetime import timezone
+from datetime import UTC, datetime
 
 import aiohttp
 import langdetect  # type: ignore
-import pydantic
 import pytest
 import pytest_mock
+from pydantic import HttpUrl
 
-from hoyolabrssfeeds import errors
-from hoyolabrssfeeds import hoyolab
-from hoyolabrssfeeds import models
+from hoyolabrssfeeds import errors, hoyolab, models
+
 from .conftest import validate_hoyolab_post
 
 # force consistent results
@@ -71,30 +69,23 @@ async def test_request_errors(client_session: aiohttp.ClientSession) -> None:
     api = hoyolab.HoyolabNews(models.Game.GENSHIN)
 
     # request error
-    error_url = pydantic.parse_obj_as(
-        pydantic.HttpUrl, "https://httpbin.org/status/500"
-    )
     with pytest.raises(errors.HoyolabApiError, match="Could not request"):
-        await api._request(client_session, {}, error_url)
+        await api._request(client_session, {}, HttpUrl("https://httpbin.org/status/500"))
 
     # decode error
-    error_url = pydantic.parse_obj_as(pydantic.HttpUrl, "https://httpbin.org/html")
     with pytest.raises(errors.HoyolabApiError, match="Could not decode"):
-        await api._request(client_session, {}, error_url)
+        await api._request(client_session, {}, HttpUrl("https://httpbin.org/html"))
 
     # unexpected response
-    error_url = pydantic.parse_obj_as(pydantic.HttpUrl, "https://httpbin.org/json")
     with pytest.raises(errors.HoyolabApiError, match="Unexpected response"):
-        await api._request(client_session, {}, error_url)
+        await api._request(client_session, {}, HttpUrl("https://httpbin.org/json"))
 
     # hoyolab error code
-    error_url = pydantic.parse_obj_as(
-        pydantic.HttpUrl,
-        "https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList",
-    )
     with pytest.raises(errors.HoyolabApiError):
         # missing params raise exception here
-        await api._request(client_session, {}, error_url)
+        await api._request(client_session, {}, HttpUrl(
+            "https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList"
+        ))
 
 
 async def test_get_latest_item_metas(
@@ -121,10 +112,10 @@ async def test_get_latest_item_metas(
 
     expected = [
         models.FeedItemMeta(
-            id=42, last_modified=datetime.fromtimestamp(1645564944, tz=timezone.utc)
+            id=42, last_modified=datetime.fromtimestamp(1645564944, tz=UTC)
         ),
         models.FeedItemMeta(
-            id=41, last_modified=datetime.fromtimestamp(1645564943, tz=timezone.utc)
+            id=41, last_modified=datetime.fromtimestamp(1645564943, tz=UTC)
         ),
     ]
 

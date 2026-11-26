@@ -1,13 +1,10 @@
-import asyncio
+from asyncio import sleep
 from pathlib import Path
 
 import aiofiles
 import aiohttp
 
-from hoyolabrssfeeds import FeedConfigLoader
-from hoyolabrssfeeds import Game
-from hoyolabrssfeeds import GameFeed
-from hoyolabrssfeeds import GameFeedCollection
+from hoyolabrssfeeds import FeedConfigLoader, Game, GameFeed, GameFeedCollection
 
 
 async def test_single_feed(
@@ -24,7 +21,7 @@ async def test_single_feed(
     for feed_path in [w.path for w in game_config.writer_configs]:
         assert feed_path.exists()
 
-    await asyncio.sleep(2)
+    await sleep(2)
 
     # feed update
     await game_feed.create_feed(client_session)
